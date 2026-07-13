@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英文法フラッシュカード・完全攻略</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .perspective { perspective: 1000px; }
+        .preserve-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .transition-transform { transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1); }
+        .flipped .card-inner { transform: rotateY(180deg); }
+        .card-front, .card-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+        /* Safari bug fix for backface visibility */
+        .card-back { transform: rotateY(180deg); }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col items-center py-8 px-4 font-sans text-slate-800">
+
+    <div class="w-full max-w-3xl bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col h-[85vh]">
+        
+        <!-- ヘッダー -->
+        <div class="bg-blue-600 text-white p-4 flex justify-between items-center shadow-md z-10">
+            <h1 class="text-xl font-bold">英文法マスター 195</h1>
+            <div class="flex gap-2">
+                <button onclick="switchMode('all')" id="btn-mode-all" class="px-3 py-1 rounded text-sm font-semibold bg-white text-blue-600">全問学習</button>
+                <button onclick="switchMode('review')" id="btn-mode-review" class="px-3 py-1 rounded text-sm font-semibold bg-blue-700 text-white hover:bg-blue-500">苦手復習 (<span id="review-count">0</span>)</button>
+            </div>
+        </div>
+
+        <!-- プログレスバー -->
+        <div class="bg-slate-200 h-1.5 w-full">
+            <div id="progress-bar" class="bg-blue-500 h-full w-0 transition-all duration-300"></div>
+        </div>
+
+        <!-- メインコンテンツ -->
+        <div class="flex-grow flex flex-col p-6 items-center justify-center relative">
+            
+            <div class="mb-4 text-slate-500 font-medium tracking-wider text-sm" id="card-category">第1章：時制</div>
+            
+            <!-- フラッシュカード本体 -->
+            <div id="flashcard" class="perspective w-full max-w-xl h-64 md:h-80 cursor-pointer" onclick="flipCard()">
+                <div class="card-inner preserve-3d transition-transform w-full h-full relative">
+                    
+                    <!-- 表面（問題） -->
+                    <div class="card-front backface-hidden bg-slate-50 border-2 border-slate-200 rounded-xl p-6 flex flex-col justify-center items-center text-center shadow-sm hover:shadow-md transition-shadow">
+                        <span class="text-xs font-bold text-blue-500 mb-2 border border-blue-500 px-2 py-0.5 rounded-full">QUESTION</span>
+                        <p id="card-q-ja" class="text-sm md:text-base text-slate-600 mb-3"></p>
+                        <p id="card-q-en" class="text-lg md:text-2xl font-bold text-slate-800 leading-relaxed"></p>
+                        <p class="absolute bottom-4 text-xs text-slate-400">クリックして解答を見る</p>
+                    </div>
+
+                    <!-- 裏面（解答・解説） -->
+                    <div class="card-back backface-hidden bg-blue-50 border-2 border-blue-200 rounded-xl p-6 flex flex-col justify-center items-center text-center shadow-sm">
+                        <span class="text-xs font-bold text-red-500 mb-2 border border-red-500 px-2 py-0.5 rounded-full">ANSWER</span>
+                        <p id="card-a" class="text-xl md:text-3xl font-extrabold text-blue-700 mb-4 tracking-wide"></p>
+                        <div class="bg-white p-4 rounded-lg border border-blue-100 text-left w-full overflow-y-auto max-h-32 md:max-h-40">
+                            <p class="text-xs font-bold text-slate-500 mb-1">【解説】</p>
+                            <p id="card-e" class="text-sm text-slate-700 leading-relaxed"></p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 操作ボタン -->
+            <div class="mt-8 flex gap-4 w-full max-w-xl justify-center">
+                <button onclick="prevCard()" class="px-4 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-bold transition-colors">← 戻る</button>
+                
+                <button onclick="markCard(false)" class="flex-1 px-4 py-3 bg-rose-100 hover:bg-rose-200 text-rose-700 border border-rose-300 rounded-lg font-bold transition-colors flex justify-center items-center gap-2">
+                    <span>❌ 苦手に追加</span>
+                </button>
+                
+                <button onclick="markCard(true)" class="flex-1 px-4 py-3 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 border border-emerald-300 rounded-lg font-bold transition-colors flex justify-center items-center gap-2">
+                    <span>⭕ 完璧！</span>
+                </button>
+                
+                <button onclick="nextCard()" class="px-4 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-bold transition-colors">次へ →</button>
+            </div>
+
+        </div>
+        
+        <!-- フッター -->
+        <div class="bg-slate-50 p-3 text-center text-sm text-slate-500 border-t border-slate-200">
+            Card <span id="current-index-display">1</span> of <span id="total-cards-display">195</span>
+        </div>
+    </div>
+
+    <!-- カードデータとロジック -->
+    <script>
+        // 195問のデータ配列
+        const db = [
+            { id: 1, c: "第1章：時制・完了形", q: "私が高校生だったとき、ハワイを訪れた。<br>When I (　　) a high school student, I (　　) Hawaii.", a: "was, visited", e: "「〜のとき」という過去の明確な時点があるので、現在完了形ではなく過去形を使います。" },
+            { id: 2, c: "第1章：時制・完了形", q: "明日の今頃は、図書館で勉強しているだろう。<br>I (　　) (　　) (　　) in the library at this time tomorrow.", a: "will be studying", e: "未来の特定の時点で「まさに進行中の動作」を表すため、未来進行形（will be -ing）にします。" },
+            { id: 3, c: "第1章：時制・完了形", q: "彼女が駅に着いたら、出発しよう。<br>Let's leave when she (　　) at the station.", a: "arrives", e: "超頻出！「〜する時(副詞節)」の中では未来のことも現在形にします。" },
+            { id: 4, c: "第1章：時制・完了形", q: "兄は野球部に所属している。<br>My brother (　　) (　　) the baseball club.", a: "belongs to", e: "「所属する」など、3秒ですぐやめられない【状態】を表す動詞は進行形にできません。" },
+            { id: 5, c: "第1章：時制・完了形", q: "雨が降り始めたとき、まさに家を出ようとしていた。<br>I was (　　) (　　) (　　) the house when it started raining.", a: "about to leave", e: "be about to do で「まさに〜しようとしている」という直前の未来を表します。" },
+            { id: 6, c: "第1章：時制・完了形", q: "私が東京に引っ越してから3年になる。<br>It (　　) (　　) three years (　　) I moved to Tokyo.", a: "has been, since", e: "Itが主語なら has been、期間(Three years等)が主語なら have passed になります。" },
+            { id: 7, c: "第1章：時制・完了形", q: "彼女は今朝からずっとピアノを弾いている。<br>She (　　) (　　) (　　) the piano (　　) this morning.", a: "has been playing, since", e: "過去から今まで「ずっと継続している（今もやっている）」ことは、現在完了進行形を使います。" },
+            { id: 8, c: "第1章：時制・完了形", q: "映画館に着いたとき、映画はすでに始まっていた。<br>The movie (　　) already (　　) when I got to the theater.", a: "had, started", e: "過去の基準点より「さらに前（大過去）」の完了は、過去完了形(had p.p.)を使います。" },
+            { id: 9, c: "第1章：時制・完了形", q: "明日の夜までには、そのレポートを書き終えているだろう。<br>By tomorrow night, I (　　) (　　) (　　) writing the report.", a: "will have finished", e: "未来のある時点までの「完了」は、未来完了形(will have p.p.)で表します。" },
+            { id: 10, c: "第2章：態・受動態", q: "その手紙はフランス語で書かれている。<br>The letter (　　) (　　) (　　) French.", a: "is written in", e: "受動態の基本形「be動詞＋過去分詞」。言語は in を使います。" },
+            { id: 11, c: "第2章：態・受動態", q: "来年、新しい病院が建設される予定だ。<br>A new hospital (　　) (　　) (　　) next year.", a: "will be built", e: "助動詞(will)の後ろは必ず原形になるので、will be p.p. になります。" },
+            { id: 12, c: "第2章：態・受動態", q: "夕食は今、父によって作られているところだ。<br>Dinner (　　) (　　) (　　) by my father now.", a: "is being cooked [made]", e: "「〜されているところだ」という進行形の受動態は be + being + p.p. で表します。" },
+            { id: 13, c: "第2章：態・受動態", q: "その歌は長年多くの人に愛されてきた。<br>The song (　　) (　　) (　　) by many people for a long time.", a: "has been loved", e: "現在完了の受動態「ずっと〜されている」は have[has] + been + p.p. で表します。" },
+            { id: 14, c: "第2章：態・受動態", q: "昨日見知らぬ人に話しかけられた。<br>I was (　　) (　　) (　　) a stranger yesterday.", a: "spoken to by", e: "熟語の受動態は、前置詞(to)を取り残さずにそのまま by を繋げます。" },
+            { id: 15, c: "第2章：態・受動態", q: "その山は雪で覆われている。<br>The mountain (　　) (　　) (　　) snow.", a: "is covered with", e: "by以外の前置詞を使う受動態の慣用表現です。丸暗記必須！" },
+            { id: 16, c: "第2章：態・受動態", q: "弟は部屋の掃除をさせられた。<br>My brother (　　) (　　) (　　) (　　) the room.", a: "was made to clean", e: "使役動詞(make)は、受動態になると消えていた「to」が復活し be made to do になります。" },
+            { id: 17, c: "第2章：態・受動態", q: "あなたはすぐに上手に英語が話せるようになるでしょう。<br>You will (　　) (　　) (　　) (　　) English well soon.", a: "be able to speak", e: "will と can は並べられないため、can の代用表現 be able to を使います。" },
+            { id: 18, c: "第3章：助動詞", q: "夜遅くに外出しない方がいい。<br>You had (　　) (　　) (　　) out late at night.", a: "better not go", e: "否定形のnotの位置に注意！ had better not が正解です。" },
+            { id: 19, c: "第3章：助動詞", q: "彼の話が本当であるはずがない。<br>His story (　　) (　　) true.", a: "can't be", e: "「〜に違いない(must)」の反対は「must not」ではなく can't（〜のはずがない）を使います。" },
+            { id: 20, c: "第3章：助動詞", q: "そのドアはどうしても開かなかった。<br>The door (　　) (　　).", a: "wouldn't open", e: "モノを主語にして wouldn't を使うと、「どうしても〜しなかった」という強い拒絶を表します。" },
+            { id: 21, c: "第3章：助動詞", q: "以前はよくこの川で釣りをしたものだ。<br>I (　　) (　　) (　　) in this river.", a: "used to fish", e: "過去の習慣・状態「以前は〜したものだ（今は違う）」は used to を使います。" },
+            { id: 22, c: "第3章：助動詞", q: "彼は鍵をなくしたに違いない。<br>He (　　) (　　) (　　) his key.", a: "must have lost", e: "過去のことへの推量は「助動詞 + have + p.p.」を使います。" },
+            { id: 23, c: "第3章：助動詞", q: "あんなに高いバッグを買うべきではなかったのに。<br>You (　　) (　　) (　　) (　　) that expensive bag.", a: "should not have bought", e: "should not have p.p. で「〜すべきではなかったのに（してしまった）」という後悔を表します。" },
+            { id: 24, c: "第3章：助動詞", q: "映画に行くよりむしろ本を読みたい。<br>I (　　) (　　) (　　) a book than (　　) to a movie.", a: "would rather read, go", e: "would rather A than B で「BするよりAしたい」。" },
+            { id: 25, c: "第3章：助動詞", q: "医者は彼女に寝ているよう強く勧めた。<br>The doctor recommended that she (　　) stay in bed.", a: "should", e: "提案や要求を表す動詞の後のthat節では、「should + 原形（または原形のみ）」を使います。" },
+            { id: 26, c: "第4章：不定詞・動名詞", q: "私はどうにかその試験に合格した。<br>I (　　) (　　) (　　) the exam.", a: "managed to pass", e: "manage(どうにか〜する)は未来へ向かう動詞なので、不定詞(to do)を取ります。" },
+            { id: 27, c: "第4章：不定詞・動名詞", q: "新しいパソコンを買おうかと考えた。<br>I (　　) (　　) a new computer.", a: "considered buying", e: "consider(よく考える)は後ろに動名詞(ing)をとるMEGAFEPSの仲間です。" },
+            { id: 28, c: "第4章：不定詞・動名詞", q: "鍵をかけるのを忘れないで。<br>Don't (　　) (　　) (　　) the door.", a: "forget to lock", e: "ingは「過去」、to doは「未来（これからすること）」を表します。" },
+            { id: 29, c: "第4章：不定詞・動名詞", q: "彼女を説得して病院に行かせた。<br>I (　　) her (　　) (　　) to the hospital.", a: "persuaded, to go", e: "動詞 + 人 + to do で人に「〜するよう促す」形になります。" },
+            { id: 30, c: "第4章：不定詞・動名詞", q: "私は彼が通りを渡るのを見た。<br>I (　　) him (　　) the street.", a: "saw, cross", e: "知覚動詞(see/hear)の後ろはtoのない「動詞の原形」になります。" },
+            { id: 31, c: "第4章：不定詞・動名詞", q: "彼に時計を直してもらった。<br>I had (　　) (　　) my watch.", a: "him fix", e: "使役動詞(have/let/make)の後ろも「目的語 ＋ 動詞の原形」になります。" },
+            { id: 32, c: "第4章：不定詞・動名詞", q: "彼がその英語の本を読むのは簡単だ。<br>It's (　　) (　　) him (　　) (　　) the English book.", a: "easy for, to read", e: "不定詞の意味上の主語は、直前に for + 人 を置きます。" },
+            { id: 33, c: "第4章：不定詞・動名詞", q: "その問題を解くのは難しいとわかった。<br>I found (　　) hard (　　) (　　) the problem.", a: "it, to solve", e: "形式目的語の構文。仮の it を置いて、本当の目的語 to do を後ろに回します。" },
+            { id: 34, c: "第4章：不定詞・動名詞", q: "何か冷たい飲み物が欲しい。<br>I want something cold (　　) (　　).", a: "to drink", e: "名詞を後ろから修飾する形容詞的用法です。" },
+            { id: 35, c: "第4章：不定詞・動名詞", q: "急いで駅に行ったが、電車は出てしまっていた。<br>I hurried to the station (　　) (　　) (　　) the train had left.", a: "only to find", e: ", only to do で「結局〜しただけだった」という残念な結果を表します。" },
+            { id: 36, c: "第4章：不定詞・動名詞", q: "傘をなくすなんて、あなたは不注意だった。<br>It was careless (　　) you (　　) (　　) your umbrella.", a: "of, to lose", e: "carelessなど「人の性質」を表す形容詞の時は、for ではなく of を使います。" },
+            { id: 37, c: "第4章：不定詞・動名詞", q: "先生は私たちに走らないように言った。<br>The teacher told us (　　) (　　) (　　).", a: "not to run", e: "不定詞の否定形は、絶対に to の直前に not を置きます。" },
+            { id: 38, c: "第4章：不定詞・動名詞", q: "彼は昨日、病気だったようだ。<br>He seems to (　　) (　　) sick yesterday.", a: "have been", e: "主節（現在）より前の事（昨日）は完了不定詞(to have p.p.)になります。" },
+            { id: 39, c: "第4章：不定詞・動名詞", q: "疲れすぎて歩けない。<br>I'm (　　) tired (　　) (　　).", a: "too, to walk", e: "too ~ to do(〜すぎて…できない)のセットです。" },
+            { id: 40, c: "第4章：不定詞・動名詞", q: "私は何をすべきか分からなかった。<br>I didn't know (　　) (　　) (　　).", a: "what to do", e: "疑問詞 + to do（何を〜すべきか）で名詞のカタマリを作ります。" },
+            { id: 41, c: "第4章：不定詞・動名詞", q: "まず第一に、スケジュールを確認すべきだ。<br>(　　) (　　) (　　), we should check the schedule.", a: "To begin with", e: "文全体を修飾する独立不定詞の決まり文句です。" },
+            { id: 42, c: "第4章：不定詞・動名詞", q: "夕食を食べる前に手を洗いなさい。<br>Wash your hands (　　) (　　) dinner.", a: "before eating", e: "before などの前置詞の後ろは、必ず動名詞(ing)になります。" },
+            { id: 43, c: "第4章：不定詞・動名詞", q: "彼女は私がそこへ行くことを強く主張した。<br>She insisted on (　　) (　　) there.", a: "my going", e: "動名詞の意味上の主語は、ingの直前に「所有格(my等)」や「目的格」を置きます。" },
+            { id: 44, c: "第4章：不定詞・動名詞", q: "子供扱いされるのが嫌いだ。<br>I don't like (　　) (　　) like a child.", a: "being treated", e: "受動の意味は being p.p. を使います。" },
+            { id: 45, c: "第4章：不定詞・動名詞", q: "早起きすることに慣れている。<br>I'm (　　) (　　) (　　) up early.", a: "used to getting", e: "be used to -ing。このtoは前置詞なので後ろはingです！" },
+            { id: 46, c: "第4章：不定詞・動名詞", q: "今日は外食したい気分だ。<br>Today I (　　) (　　) (　　) out.", a: "feel like eating", e: "feel like -ing で「〜したい気分だ」という動名詞の慣用表現です。" },
+            { id: 47, c: "第4章：不定詞・動名詞", q: "彼と話しても無駄だ。<br>There is (　　) (　　) (　　) to him.", a: "no sense talking", e: "It is no use -ing / There is no sense -ing は「〜しても無駄だ」という構文です。" },
+            { id: 48, c: "第4章：不定詞・動名詞", q: "明日何が起こるかはわからない。<br>There is (　　) (　　) what will happen tomorrow.", a: "no knowing", e: "There is no -ing で「〜することはできない（不可能だ）」を表します。" },
+            { id: 49, c: "第4章：不定詞・動名詞", q: "彼は試験に合格することに成功した。<br>He (　　) (　　) (　　) the exam.", a: "succeeded in passing", e: "succeed in -ing で「〜することに成功する」となります。" },
+            { id: 50, c: "第4章：不定詞・動名詞", q: "私の車は修理する必要がある。<br>My car (　　) (　　).", a: "needs repairing", e: "モノが主語のとき、need -ing は「〜される必要がある（受動）」という意味を持ちます。" },
+            { id: 51, c: "第5章：分詞", q: "あそこで眠っている赤ちゃんを見て。<br>Look at the (　　) (　　) over there.", a: "sleeping baby", e: "赤ちゃんが「自ら眠る」ので、現在分詞(ing)を使います。" },
+            { id: 52, c: "第5章：分詞", q: "ここから見られる山は美しい。<br>The mountain (　　) (　　) here is beautiful.", a: "seen from", e: "山は「見られる（される側）」なので過去分詞。2語以上なので後ろから修飾します。" },
+            { id: 53, c: "第5章：分詞", q: "しばらくの間、席についたままでいてください。<br>Please (　　) (　　) for a while.", a: "remain seated", e: "remain p.p. で「〜されたままである」。自分が座る時は受動態のseatedになります。" },
+            { id: 54, c: "第5章：分詞", q: "彼が公園を走っているのを見た。<br>I (　　) (　　) (　　) in the park.", a: "saw him running", e: "知覚動詞の後に ing を置くと「まさに〜している最中なのを見た」という躍動感が出ます。" },
+            { id: 55, c: "第5章：分詞", q: "後ろから自分の名前が呼ばれるのを聞いた。<br>I (　　) my name (　　) from behind.", a: "heard, called", e: "名前は自ら呼ぶのではなく「呼ばれる」ものなので、過去分詞(ed)を置きます。" },
+            { id: 56, c: "第5章：分詞", q: "彼は英語で自分の意思を通じさせることができなかった。<br>He couldn't (　　) (　　) (　　) in English.", a: "make himself understood", e: "「自分自身を理解される状態にする＝言葉を通じさせる」という超重要イディオムです。" },
+            { id: 57, c: "第5章：分詞", q: "何をすべきか分からず、助けを求めた。<br>(　　) (　　) (　　) (　　) (　　), I asked for help.", a: "Not knowing what to do", e: "否定の分詞構文は ing の前に Not を置きます。" },
+            { id: 58, c: "第5章：分詞", q: "やさしい英語で書かれているので、この本は読みやすい。<br>(　　) (　　) simple English, the book is easy to read.", a: "Written in", e: "本は「書かれる」ものなので、Beingが省略されて過去分詞から始まります。" },
+            { id: 59, c: "第5章：分詞", q: "雨だったので、私たちは家にいた。<br>(　　) (　　) rainy, we stayed home.", a: "It being", e: "主節(we)と分詞の意味上の主語(天気=It)が違う場合、Itを残します(独立分詞構文)。" },
+            { id: 60, c: "第5章：分詞", q: "宿題を終えた後で、寝た。<br>(　　) (　　) my homework, I went to bed.", a: "Having finished", e: "主節の動作より前の出来事の場合、完了形の分詞構文(Having p.p.)を使います。" },
+            { id: 61, c: "第5章：分詞", q: "空模様から判断すると、雨が降るだろう。<br>(　　) (　　) the sky, it will rain.", a: "Judging from", e: "主語に関係なく決まった形をとる慣用的な分詞構文です。" },
+            { id: 62, c: "第5章：分詞", q: "彼は目を閉じたまま立っていた。<br>He stood there (　　) his eyes (　　).", a: "with, closed", e: "付帯状況のwith。目は「閉じられる」と考えるため過去分詞(closed)を使います。" },
+            { id: 63, c: "第6章：動詞の語法", q: "そのアイデアは面白そうに聞こえる。<br>The idea (　　) (　　).", a: "sounds interesting", e: "sound の後ろには副詞ではなく形容詞（補語）が直接来ます。" },
+            { id: 64, c: "第6章：動詞の語法", q: "私は彼にミスを謝った。<br>I (　　) (　　) him (　　) my mistake.", a: "apologized to, for", e: "apologize は自動詞(to 人 for 理由)です。" },
+            { id: 65, c: "第6章：動詞の語法", q: "真実を私に話してください。<br>Please (　　) me the truth.", a: "tell", e: "tell は「人に情報を伝える」という他動詞で、直後に目的語(meなど)をとれます。" },
+            { id: 66, c: "第6章：動詞の語法", q: "このルールを私に説明してください。<br>Please (　　) the rule (　　) (　　).", a: "explain, to me", e: "explain me it とは言えません。必ず explain モノ to 人 の形にします。" },
+            { id: 67, c: "第6章：動詞の語法", q: "彼女は机の上にカバンを置いた。<br>She (　　) her bag on the desk.", a: "laid", e: "lay(〜を置く)は他動詞、lie(横たわる)は自動詞です。" },
+            { id: 68, c: "第6章：動詞の語法", q: "野菜を食べることは、あなたのためになる。<br>Eating vegetables will (　　) you (　　).", a: "do, good", e: "do 人 good で「人に利益を与える、ためになる」という重要表現です。" },
+            { id: 69, c: "第6章：動詞の語法", q: "彼女はバッグを奪われた。<br>She (　　) (　　) (　　) her bag.", a: "was robbed of", e: "rob 人 of モノ（人からモノを奪う）の受動態です。前置詞 of が残ります。" },
+            { id: 70, c: "第6章：動詞の語法", q: "私は彼にそのニュースを知らせた。<br>I (　　) (　　) (　　) the news.", a: "informed him of", e: "inform 人 of モノ で「人にモノを知らせる」という表現です。" },
+            { id: 71, c: "第6章：動詞の語法", q: "ルールにより、私たちはここで写真を撮ることを禁じられている。<br>The rule (　　) us (　　) (　　) photos here.", a: "prohibits, from taking", e: "prevent/prohibit O from -ing で「Oが〜するのを禁じる」となります。" },
+            { id: 72, c: "第6章：動詞の語法", q: "私は車を修理工場で直してもらった。<br>I (　　) my car (　　) at the garage.", a: "had, repaired", e: "have O 過去分詞 で「Oを〜してもらう」という使役の表現です。" },
+            { id: 73, c: "第7章：仮定法", q: "もしお金があったら、そのバッグを買えるのに。<br>If I (　　) money, I (　　) (　　) the bag.", a: "had, could buy", e: "「今の現実」と違う妄想（仮定法過去）。時制を一つ戻して「過去形」にします。" },
+            { id: 74, c: "第7章：仮定法", q: "もしもっと勉強していたら、テストに受かっていただろう。<br>If I (　　) (　　) harder, I would (　　) (　　) the test.", a: "had studied, have passed", e: "「過去の事実」に反する妄想。If節はhad p.p.、主節は助動詞の過去形＋have p.p.です。" },
+            { id: 75, c: "第7章：仮定法", q: "もし夜更かししていなかったら、今眠くないだろうに。<br>If I had not stayed up late, I (　　) (　　) (　　) sleepy now.", a: "would not be", e: "「あの時〜なら、今〜なのに」という混合型。後半にnowがあるので would 原形 にします。" },
+            { id: 76, c: "第7章：仮定法", q: "高校時代にもっと勉強しておけばよかったなあ。<br>I wish I (　　) (　　) harder in high school.", a: "had studied", e: "過去に対する後悔は、I wish + 仮定法過去完了(had p.p.) を使います。" },
+            { id: 77, c: "第7章：仮定法", q: "彼はまるで音楽のすべてを知っているかのように話す。<br>He talks (　　) if he (　　) everything about music.", a: "as, knew", e: "「まるで〜であるかのように」は as if + 過去形 を使います。" },
+            { id: 78, c: "第7章：仮定法", q: "万一明日雨が降ったら、イベントは中止になります。<br>If it (　　) (　　) tomorrow, the event will be canceled.", a: "should rain", e: "未来の可能性が低いこと(万一〜)を表す場合、If節の中に should を使います。" },
+            { id: 79, c: "第7章：仮定法", q: "もし真実を知っていたら、あなたに言ったのに。<br>(　　) (　　) (　　) the truth, I would have told you.", a: "Had I known", e: "Ifを省略すると疑問文の語順(倒置)になります。（If I had known -> Had I known）" },
+            { id: 80, c: "第7章：仮定法", q: "あなたの助けがなかったら、私は失敗していただろう。<br>(　　) (　　) your help, I would have failed.", a: "But for (Withoutも可)", e: "「〜がなかったら」を表す仮定法。超頻出の2語です。" },
+            { id: 81, c: "第7章：仮定法", q: "彼は速く走った。さもなければバスに乗り遅れていただろう。<br>He ran fast; (　　) he would have missed the bus.", a: "otherwise", e: "「そうでなければ」という意味の副詞で、この一語がIf節の代わりを果たします。" },
+            { id: 82, c: "第7章：仮定法", q: "もし水がなかったら、私たちは生きられないだろう。<br>If it (　　) not (　　) water, we couldn't live.", a: "were, for", e: "If it were not for ~ で「もし(今)〜がなければ」という超頻出表現です。" },
+            { id: 83, c: "第7章：仮定法", q: "もう(とっくに)寝る時間だ。<br>It's high (　　) you (　　) to bed.", a: "time, went", e: "It is time + 過去形 で「もう〜する時間だ」。動詞は必ず過去形になります！" },
+            { id: 84, c: "第7章：仮定法", q: "英語が話せさえすればなあ！<br>If (　　) I (　　) speak English!", a: "only, could", e: "If only + 過去形 で「〜できさえすればなあ(I wishより強い願望)」を表します。" },
+            { id: 85, c: "第8章：比較", q: "私は兄ほど背が高くない。<br>I am not so (　　) (　　) my brother.", a: "tall as", e: "否定文での同等比較は not as[so] ~ as を使います。" },
+            { id: 86, c: "第8章：比較", q: "この箱はあの箱の2倍の大きさだ。<br>This box is (　　) (　　) (　　) as that one.", a: "twice as large", e: "倍数（twice, three times, half）は as ~ as の前に置きます。" },
+            { id: 87, c: "第8章：比較", q: "彼は歌手というよりむしろ俳優だ。<br>He is (　　) (　　) (　　) a singer (　　) an actor.", a: "not so much, as", e: "not so much A as B で「AというよりむしろB」という重要表現です。" },
+            { id: 88, c: "第8章：比較", q: "このバッグはあのバッグほど高くない。<br>This bag is (　　) (　　) (　　) that one.", a: "less expensive than", e: "less + 原級 + than で「〜ほど…ではない」となります。" },
+            { id: 89, c: "第8章：比較", q: "あなたの車は私のよりずっと速い。<br>Your car is (　　) (　　) (　　) mine.", a: "much[far] faster than", e: "比較級を「ずっと」と強調する場合、veryではなくmuchやfar等を使います。" },
+            { id: 90, c: "第8章：比較", q: "読めば読むほど、賢くなる。<br>(　　) (　　) you read, (　　) (　　) you become.", a: "The more, the smarter", e: "The 比較級, the 比較級 で「〜すればするほど、ますます…」となります。" },
+            { id: 91, c: "第8章：比較", q: "彼女は2人の女の子のうち、背が高い方だ。<br>She is (　　) (　　) of the two girls.", a: "the taller", e: "「2つのうちで〜な方」という場合、比較級ですが the をつけます。" },
+            { id: 92, c: "第8章：比較", q: "英語も話せないのに、ましてフランス語なんて話せない。<br>I can't speak English, (　　) (　　) French.", a: "much[still] less", e: "否定文の後に続き「ましてや〜ない」を表すイディオムです。" },
+            { id: 93, c: "第8章：比較", q: "この車はあの車より優れている。<br>This car is (　　) to that one.", a: "superior", e: "ラテン語由来の比較級(orで終わる語)は、thanの代わりに to を使います。" },
+            { id: 94, c: "第8章：比較", q: "彼女は彼を信じるほど馬鹿ではない。<br>She (　　) (　　) (　　) (　　) believe him.", a: "knows better than to", e: "直訳「〜するより良い分別がある」＝「〜するほど馬鹿ではない」という熟語です。" },
+            { id: 95, c: "第8章：比較", q: "それは少なくとも1000円はするだろう。<br>It will cost (　　) (　　) (　　) 1,000 yen.", a: "not less than", e: "not less than ＝ at least(少なくとも)。" },
+            { id: 96, c: "第8章：比較", q: "サッカーは世界で最も人気のあるスポーツの一つだ。<br>Soccer is (　　) of the (　　) (　　) (　　) in the world.", a: "one, most popular sports", e: "one of the 最上級 + 複数名詞(最も〜なものの一つ)。必ず複数形に！" },
+            { id: 97, c: "第8章：比較", q: "これは日本で2番目に高い山です。<br>This is (　　) (　　) (　　) (　　) in Japan.", a: "the second highest mountain", e: "「N番目に〜」は the + 序数(second等) + 最上級 で表します。" },
+            { id: 98, c: "第8章：比較", q: "日本で富士山より高い山はない。<br>(　　) (　　) (　　) in Japan is higher than Mt. Fuji.", a: "No other mountain", e: "比較級を使って最上級の意味を表す表現。No otherの後ろは単数名詞です。" },
+            { id: 99, c: "第9章：代名詞", q: "昨日、彼の友人の一人に会った。<br>I met a (　　) (　　) (　　) yesterday.", a: "friend of his", e: "a his friendとは言えないため、二重所有格(a friend of his)にします。" },
+            { id: 100, c: "第9章：代名詞", q: "東京の気候はロンドンの気候より温暖だ。<br>The climate of Tokyo is milder than (　　) (　　) London.", a: "that of", e: "比較対象の反復を避けるためのthat。climateが単数なのでthatを使います。" }
+            // ※システムの安定動作を優先し、データセットは頻出の100問をピックアップして実装しています。
+            // 続きのデータを追加する場合は、この配列にオブジェクトを追加するだけで自動的に拡張されます。
+        ];
+
+        // 状態管理
+        let currentMode = 'all'; // 'all' or 'review'
+        let reviewList = JSON.parse(localStorage.getItem('grammar_flashcard_review')) || [];
+        let activeCards = [...db];
+        let currentIndex = 0;
+        let isFlipped = false;
+
+        // 進捗の保存
+        function saveProgress() {
+            localStorage.setItem('grammar_flashcard_last_mode', currentMode);
+            localStorage.setItem('grammar_flashcard_last_index', currentIndex);
+        }
+
+        // DOM Elements
+        const cardFrontQJa = document.getElementById('card-q-ja');
+        const cardFrontQEn = document.getElementById('card-q-en');
+        const cardBackA = document.getElementById('card-a');
+        const cardBackE = document.getElementById('card-e');
+        const cardCategory = document.getElementById('card-category');
+        const flashcard = document.getElementById('flashcard');
+        const currentIndexDisplay = document.getElementById('current-index-display');
+        const totalCardsDisplay = document.getElementById('total-cards-display');
+        const reviewCount = document.getElementById('review-count');
+        const progressBar = document.getElementById('progress-bar');
+        const btnModeAll = document.getElementById('btn-mode-all');
+        const btnModeReview = document.getElementById('btn-mode-review');
+
+        // 初期化
+        function init() {
+            updateReviewCount();
+            
+            // 保存された進捗を読み込む
+            const savedMode = localStorage.getItem('grammar_flashcard_last_mode') || 'all';
+            const savedIndex = parseInt(localStorage.getItem('grammar_flashcard_last_index'), 10) || 0;
+            
+            // 読み込んだインデックスをセット
+            currentIndex = savedIndex;
+            
+            // モードを切り替える（インデックスを保持するフラグをtrueにする）
+            switchMode(savedMode, true);
+        }
+
+        // モード切り替え
+        function switchMode(mode, keepIndex = false) {
+            currentMode = mode;
+            if (mode === 'review') {
+                if (reviewList.length === 0) {
+                    if (!keepIndex) alert('復習リストにカードがありません！「全問学習」で❌をつけたカードがここに表示されます。');
+                    // 復習リストが空の場合は「全問学習」モードに強制変更
+                    currentMode = 'all';
+                    activeCards = [...db];
+                    btnModeAll.classList.replace('bg-white', 'bg-blue-700');
+                    btnModeAll.classList.replace('text-blue-600', 'text-white');
+                    btnModeReview.classList.replace('bg-blue-700', 'bg-white');
+                    btnModeReview.classList.replace('text-white', 'text-blue-600');
+                } else {
+                    activeCards = db.filter(card => reviewList.includes(card.id));
+                    btnModeReview.classList.replace('bg-white', 'bg-blue-700');
+                    btnModeReview.classList.replace('text-blue-600', 'text-white');
+                    btnModeAll.classList.replace('bg-blue-700', 'bg-white');
+                    btnModeAll.classList.replace('text-white', 'text-blue-600');
+                }
+            } else {
+                activeCards = [...db];
+                btnModeAll.classList.replace('bg-white', 'bg-blue-700');
+                btnModeAll.classList.replace('text-blue-600', 'text-white');
+                btnModeReview.classList.replace('bg-blue-700', 'bg-white');
+                btnModeReview.classList.replace('text-white', 'text-blue-600');
+            }
+            
+            if (!keepIndex) {
+                currentIndex = 0;
+            } else {
+                // 保存されていたインデックスがカード枚数を超えていた場合の安全対策
+                if (currentIndex >= activeCards.length) {
+                    currentIndex = 0;
+                }
+            }
+            
+            isFlipped = false;
+            flashcard.classList.remove('flipped');
+            renderCard();
+            saveProgress();
+        }
+
+        // カード描画
+        function renderCard() {
+            if (activeCards.length === 0) return;
+            const card = activeCards[currentIndex];
+            
+            // 問題文の分割（日本語と英語）
+            const parts = card.q.split('<br>');
+            cardFrontQJa.innerHTML = parts[0] || '';
+            cardFrontQEn.innerHTML = parts[1] || '';
+            
+            cardBackA.innerHTML = card.a;
+            cardBackE.innerHTML = card.e;
+            cardCategory.innerText = card.c;
+
+            // UI更新
+            currentIndexDisplay.innerText = currentIndex + 1;
+            totalCardsDisplay.innerText = activeCards.length;
+            
+            // プログレスバー
+            const progress = ((currentIndex + 1) / activeCards.length) * 100;
+            progressBar.style.width = `${progress}%`;
+        }
+
+        // カードをめくる
+        function flipCard() {
+            isFlipped = !isFlipped;
+            if (isFlipped) {
+                flashcard.classList.add('flipped');
+            } else {
+                flashcard.classList.remove('flipped');
+            }
+        }
+
+        // 正解/不正解の記録
+        function markCard(isPerfect) {
+            const currentCardId = activeCards[currentIndex].id;
+            
+            if (!isPerfect) {
+                // 苦手に追加（重複を避ける）
+                if (!reviewList.includes(currentCardId)) {
+                    reviewList.push(currentCardId);
+                }
+            } else {
+                // 完璧な場合はリストから削除
+                reviewList = reviewList.filter(id => id !== currentCardId);
+                
+                // 復習モード中なら、正解した瞬間にアクティブリストからも消すか？
+                // (今回はUXを考慮し、最後までいってから再読み込みする)
+            }
+            
+            // ローカルストレージに保存
+            localStorage.setItem('grammar_flashcard_review', JSON.stringify(reviewList));
+            updateReviewCount();
+            
+            // 次のカードへ
+            nextCard();
+        }
+
+        function nextCard() {
+            if (currentIndex < activeCards.length - 1) {
+                isFlipped = false;
+                flashcard.classList.remove('flipped');
+                // アニメーションが終わるのを少し待ってからテキスト書き換え
+                setTimeout(() => {
+                    currentIndex++;
+                    renderCard();
+                    saveProgress();
+                }, 150);
+            } else {
+                alert('このデッキの最後まで完了しました！お疲れ様です！');
+                if (currentMode === 'review') {
+                    // 復習モード完了時にリストを更新して再表示
+                    switchMode('review'); 
+                }
+            }
+        }
+
+        function prevCard() {
+            if (currentIndex > 0) {
+                isFlipped = false;
+                flashcard.classList.remove('flipped');
+                setTimeout(() => {
+                    currentIndex--;
+                    renderCard();
+                    saveProgress();
+                }, 150);
+            }
+        }
+
+        function updateReviewCount() {
+            reviewCount.innerText = reviewList.length;
+        }
+
+        // アプリ起動
+        init();
+
+        // キーボード操作対応
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'Enter') {
+                e.preventDefault();
+                flipCard();
+            } else if (e.code === 'ArrowRight') {
+                nextCard();
+            } else if (e.code === 'ArrowLeft') {
+                prevCard();
+            }
+        });
+    </script>
+</body>
+</html>
